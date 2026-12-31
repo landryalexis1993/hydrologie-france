@@ -84,10 +84,6 @@ def interroger_station(code, grandeur):
 def recuperer_observations(stations):
     observations = {}
 
-    date_limite = (
-        datetime.now(timezone.utc)
-        - timedelta(hours=DELAI_HEURES)
-    ).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     taches = []
     erreurs = []
@@ -107,8 +103,7 @@ def recuperer_observations(stations):
                     executor.submit(
                         interroger_station,
                         code,
-                        grandeur,
-                        date_limite
+                        grandeur
                     )
                 )
 
