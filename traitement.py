@@ -1,6 +1,9 @@
 
 import json
 import requests
+import time
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 
 API = "https://hubeau.eaufrance.fr/api/v2/hydrometrie"
@@ -8,7 +11,8 @@ URL_STATIONS = f"{API}/referentiel/stations"
 URL_OBSERVATIONS = f"{API}/observations_tr"
 
 DELAI_HEURES = 72
-TAILLE_PAGE = 20000
+NB_WORKERS = 15
+NB_TENTATIVES = 3
 
 
 def recuperer_stations():
@@ -22,69 +26,135 @@ def recuperer_stations():
 
     while url:
         print("Téléchargement des stations...")
+
         response = requests.get(url, params=params, timeout=120)
         response.raise_for_status()
-        resultat = response.json()
 
+        resultat = response.json()
         stations.extend(resultat.get("data", []))
+
         url = resultat.get("next")
         params = None
 
+    print(f"Stations récupérées : {len(stations)}")
     return stations
 
 
-def recuperer_observations():
-    observations = {}
-
-    date_limite = datetime.now(timezone.utc) - timedelta(hours=DELAI_HEURES)
-
+def interroger_station(code, grandeur, date_limite):
     params = {
-        "date_debut_obs": date_limite.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "grandeur_hydro": "Q,H",
+        "code_entite": code,
+        "grandeur_hydro": grandeur,
+        "date_debut_obs": date_limite,
         "sort": "desc",
-        "size": TAILLE_PAGE
+        "timestep": 60,
+        "size": 20000,
+        "fields": (
+            "code_station,grandeur_hydro,"
+            "date_obs,resultat_obs"
+        )
     }
 
-    url = URL_OBSERVATIONS
-    total = 0
+    for tentative in range(1, NB_TENTATIVES + 1):
+        try:
+            response = requests.get(
+                URL_OBSERVATIONS,
+                params=params,
+                timeout=60
+            )
+            response.raise_for_status()
 
-    while url:
-        print(f"Téléchargement des observations... {total} reçues")
+            data = response.json().get("data", [])
 
-        response = requests.get(url, params=params, timeout=120)
-        response.raise_for_status()
-        resultat = response.json()
+            if not data:
+                return code, grandeur, None
 
-        for obs in resultat.get("data", []):
-            code = obs.get("code_station")
-            grandeur = obs.get("grandeur_hydro")
+            derniere = max(
+                data,
+                key=lambda x: x["date_obs"]
+            )
 
-            if not code or grandeur not in ("Q", "H"):
+            return code, grandeur, {
+                "date": derniere["date_obs"],
+                "valeur": derniere["resultat_obs"]
+            }
+
+        except Exception:
+            if tentative == NB_TENTATIVES:
+                raise
+
+            time.sleep(tentative * 2)
+
+    return code, grandeur, None
+
+
+def recuperer_observations(stations):
+    observations = {}
+
+    date_limite = (
+        datetime.now(timezone.utc)
+        - timedelta(hours=DELAI_HEURES)
+    ).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    taches = []
+    erreurs = []
+
+    print("Interrogation des stations Hub'Eau...")
+
+    with ThreadPoolExecutor(max_workers=NB_WORKERS) as executor:
+
+        for station in stations:
+            code = station.get("code_station")
+
+            if not code:
                 continue
 
-            date_obs = obs.get("date_obs")
-            valeur = obs.get("resultat_obs")
+            for grandeur in ("Q", "H"):
+                taches.append(
+                    executor.submit(
+                        interroger_station,
+                        code,
+                        grandeur,
+                        date_limite
+                    )
+                )
 
-            if date_obs is None or valeur is None:
-                continue
+        print(f"Requêtes prévues : {len(taches)}")
 
-            if code not in observations:
-                observations[code] = {}
+        for i, tache in enumerate(as_completed(taches), 1):
+            try:
+                code, grandeur, mesure = tache.result()
 
-            # Le tri décroissant permet de conserver
-            # la première observation rencontrée.
-            if grandeur not in observations[code]:
-                observations[code][grandeur] = {
-                    "date": date_obs,
-                    "valeur": valeur
-                }
+                if code not in observations:
+                    observations[code] = {}
 
-        total += len(resultat.get("data", []))
-        url = resultat.get("next")
-        params = None
+                observations[code][grandeur] = mesure
 
-    print(f"Observations téléchargées : {total}")
-    print(f"Stations avec observations : {len(observations)}")
+            except Exception as e:
+                erreurs.append(str(e))
+
+            if i % 500 == 0:
+                print(f"Requêtes terminées : {i}/{len(taches)}")
+
+    print(f"Requêtes terminées : {len(taches)}")
+    print(f"Erreurs définitives : {len(erreurs)}")
+
+    if erreurs:
+        for erreur in erreurs[:10]:
+            print("Erreur :", erreur[:200])
+
+        raise RuntimeError(
+            "Traitement interrompu : des requêtes Hub'Eau ont échoué."
+        )
+
+    avec_q = sum(
+        1 for m in observations.values() if m.get("Q")
+    )
+    avec_h = sum(
+        1 for m in observations.values() if m.get("H")
+    )
+
+    print(f"Stations avec Q : {avec_q}")
+    print(f"Stations avec H : {avec_h}")
 
     return observations
 
@@ -97,10 +167,14 @@ def date_est_recente(date_str):
         date_obs = datetime.fromisoformat(
             date_str.replace("Z", "+00:00")
         )
-        limite = datetime.now(timezone.utc) - timedelta(
-            hours=DELAI_HEURES
+
+        limite = (
+            datetime.now(timezone.utc)
+            - timedelta(hours=DELAI_HEURES)
         )
+
         return date_obs >= limite
+
     except (ValueError, TypeError):
         return False
 
@@ -170,8 +244,10 @@ def creer_geojson(stations, observations):
 
 
 def main():
+    debut = time.time()
+
     stations = recuperer_stations()
-    observations = recuperer_observations()
+    observations = recuperer_observations(stations)
 
     geojson = creer_geojson(stations, observations)
 
@@ -203,6 +279,7 @@ def main():
     print(f"Stations avec débit Q : {avec_q}")
     print(f"Stations avec hauteur H : {avec_h}")
     print(f"Débits récents (72 h) : {q_recent}")
+    print(f"Durée : {round(time.time() - debut, 1)} secondes")
     print("--------------------------------")
 
 
