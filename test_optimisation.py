@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 
 API = "https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr"
 
-# Test sur 100 stations
+# Test sur 500 stations
 NB_STATIONS = 500
 NB_WORKERS = 5
 DELAI_HEURES = 72
