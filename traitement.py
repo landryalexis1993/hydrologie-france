@@ -191,13 +191,21 @@ def creer_geojson(stations, observations):
         date_hauteur = mesure_h.get("date") if mesure_h else None
 
         q_recent = date_est_recente(date_debit)
-
+if debit is None:
+    debit_statut = "Aucune mesure disponible"
+elif q_recent:
+    debit_statut = "Mesure à jour"
+else:
+    debit_statut = "Non mis à jour au cours des 3 derniers jours"
+    
         properties = {
             "code_station": code,
             "code_site": station.get("code_site"),
             "nom": station.get("libelle_station"),
             "cours_eau": station.get("libelle_cours_eau"),
             "commune": station.get("libelle_commune"),
+            "debit_statut": debit_statut,
+            
 
             "debit_ls": debit,
             "debit_m3s": (
