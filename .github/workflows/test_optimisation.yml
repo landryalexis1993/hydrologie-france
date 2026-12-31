@@ -1,2 +1,27 @@
-NB_STATIONS = 500
-NB_WORKERS = 5
+
+name: Test optimisation HubEau
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer requests
+        run: pip install requests
+
+      - name: Lancer le test
+        run: python test_optimisation.py
