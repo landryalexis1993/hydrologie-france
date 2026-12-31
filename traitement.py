@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 
+
 API = "https://hubeau.eaufrance.fr/api/v2/hydrometrie"
 URL_STATIONS = f"{API}/referentiel/stations"
 URL_OBSERVATIONS = f"{API}/observations_tr"
@@ -81,9 +82,9 @@ def interroger_station(code, grandeur):
 
     return code, grandeur, None
 
+
 def recuperer_observations(stations):
     observations = {}
-
 
     taches = []
     erreurs = []
@@ -190,24 +191,25 @@ def creer_geojson(stations, observations):
         date_debit = mesure_q.get("date") if mesure_q else None
         date_hauteur = mesure_h.get("date") if mesure_h else None
 
-        q_recent = date_est_recente(date_debit)        
-        
-if debit is None:
-    debit_statut = "Aucune mesure disponible"
-elif q_recent:
-    debit_statut = "Mesure à jour"
-else:
-    debit_statut = "Non mis à jour au cours des 3 derniers jours"
-    
+        q_recent = date_est_recente(date_debit)
+
+        if debit is None:
+            debit_statut = "Aucune mesure disponible"
+        elif q_recent:
+            debit_statut = "Mesure à jour"
+        else:
+            debit_statut = (
+                "Non mis à jour au cours des 3 derniers jours"
+            )
+
         properties = {
             "code_station": code,
             "code_site": station.get("code_site"),
             "nom": station.get("libelle_station"),
             "cours_eau": station.get("libelle_cours_eau"),
             "commune": station.get("libelle_commune"),
-            "debit_statut": debit_statut,
-            
 
+            "debit_statut": debit_statut,
             "debit_ls": debit,
             "debit_m3s": (
                 float(debit) / 1000 if debit is not None else None
