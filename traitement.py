@@ -40,14 +40,12 @@ def recuperer_stations():
     return stations
 
 
-def interroger_station(code, grandeur, date_limite):
+def interroger_station(code, grandeur):
     params = {
         "code_entite": code,
         "grandeur_hydro": grandeur,
-        "date_debut_obs": date_limite,
         "sort": "desc",
-        "timestep": 60,
-        "size": 20000,
+        "size": 1,
         "fields": (
             "code_station,grandeur_hydro,"
             "date_obs,resultat_obs"
@@ -68,10 +66,7 @@ def interroger_station(code, grandeur, date_limite):
             if not data:
                 return code, grandeur, None
 
-            derniere = max(
-                data,
-                key=lambda x: x["date_obs"]
-            )
+            derniere = data[0]
 
             return code, grandeur, {
                 "date": derniere["date_obs"],
@@ -85,7 +80,6 @@ def interroger_station(code, grandeur, date_limite):
             time.sleep(tentative * 2)
 
     return code, grandeur, None
-
 
 def recuperer_observations(stations):
     observations = {}
