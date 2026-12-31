@@ -190,7 +190,8 @@ def creer_geojson(stations, observations):
         date_debit = mesure_q.get("date") if mesure_q else None
         date_hauteur = mesure_h.get("date") if mesure_h else None
 
-        q_recent = date_est_recente(date_debit)
+        q_recent = date_est_recente(date_debit)        
+        
 if debit is None:
     debit_statut = "Aucune mesure disponible"
 elif q_recent:
