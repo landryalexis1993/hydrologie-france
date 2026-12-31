@@ -8,7 +8,7 @@ API = "https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr"
 
 # Test sur 500 stations
 NB_STATIONS = 500
-NB_WORKERS = 10
+NB_WORKERS = 15
 DELAI_HEURES = 72
 
 
